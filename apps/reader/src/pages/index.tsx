@@ -13,10 +13,11 @@ import {
 } from 'react-icons/md'
 import { useSet } from 'react-use'
 import { usePrevious } from 'react-use'
+import { useSnapshot } from 'valtio'
 
 import { ReaderGridView, Button, TextField, DropZone } from '../components'
 import { BookRecord, CoverRecord, db } from '../db'
-import { addFile, fetchBook, handleFiles } from '../file'
+import { fetchBook, handleFiles } from '../file'
 import {
   useDisablePinchZooming,
   useLibrary,
@@ -26,7 +27,8 @@ import {
 } from '../hooks'
 import { reader, useReaderSnapshot } from '../models'
 import { lock } from '../styles'
-import { deleteFiles, downloadFile, pack, uploadData, uploadFile } from '../sync'
+import { deleteFiles, pack, uploadData, uploadFile } from '../sync'
+import { ensureDownloaded, transfers } from '../transfers'
 import { copy } from '../utils'
 
 const placeholder = `data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect fill="gray" fill-opacity="0" width="1" height="1"/></svg>`
@@ -139,21 +141,25 @@ const Library: React.FC = () => {
   useEffect(() => {
     if (!remoteFiles || !readyToSync) return
 
-    db?.books.toArray().then(async (books) => {
-      for (const remoteFile of remoteFiles) {
-        const book = books.find((b) => b.name === remoteFile.name)
-        if (!book) continue
-
-        const file = await db?.files.get(book.id)
-        if (file) continue
-
-        setLoading(book.id)
-        await downloadFile(remoteFile.name).then((blob) => {
-          return addFile(book.id, new File([blob], book.name))
-        })
-        setLoading(undefined)
-      }
-    })
+    const resume = (retry = false) => {
+      db?.books.toArray().then((books) => {
+        for (const remoteFile of remoteFiles) {
+          const book = books.find((b) => b.name === remoteFile.name)
+          if (book) void ensureDownloaded(book, retry)
+        }
+      })
+    }
+    const online = () => resume(true)
+    const visible = () => {
+      if (document.visibilityState === 'visible') resume(true)
+    }
+    resume()
+    window.addEventListener('online', online)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      window.removeEventListener('online', online)
+      document.removeEventListener('visibilitychange', visible)
+    }
   }, [readyToSync, remoteFiles])
 
   useEffect(() => {
@@ -170,7 +176,7 @@ const Library: React.FC = () => {
 
   return (
     <DropZone
-      className="h-full flex flex-col p-4"
+      className="flex h-full flex-col p-4"
       onDrop={(e) => {
         const bookId = e.dataTransfer.getData('text/plain')
         const book = books.find((b) => b.id === bookId)
@@ -179,7 +185,7 @@ const Library: React.FC = () => {
         handleFiles(e.dataTransfer.files)
       }}
     >
-      <div className="mb-4 space-y-2.5 flex-shrink-0">
+      <div className="mb-4 flex-shrink-0 space-y-2.5">
         <div>
           <TextField
             name={SOURCE}
@@ -192,7 +198,11 @@ const Library: React.FC = () => {
                 Icon: MdOutlineShare,
                 onClick(el) {
                   if (el?.reportValidity()) {
-                    copy(`${window.location.origin}/?${SOURCE}=${el.value}`)
+                    const url = new URL(window.location.href)
+                    url.search = ''
+                    url.hash = ''
+                    url.searchParams.set(SOURCE, el.value)
+                    copy(url.href)
                   }
                 },
               },
@@ -257,8 +267,11 @@ const Library: React.FC = () => {
                       if (!file) continue
 
                       setLoading(book.id)
-                      await uploadFile(book.name, file.file)
-                      setLoading(undefined)
+                      try {
+                        await uploadFile(book.name, file.file)
+                      } finally {
+                        setLoading(undefined)
+                      }
 
                       mutateRemoteFiles()
                     }
@@ -277,9 +290,7 @@ const Library: React.FC = () => {
 
                     mutateRemoteFiles(
                       async (data) => {
-                        await deleteFiles(
-                          selectedBooks.map((b) => b.name),
-                        )
+                        await deleteFiles(selectedBooks.map((b) => b.name))
                         return data?.filter(
                           (f) => !selectedBooks.find((b) => b.name === f.name),
                         )
@@ -319,8 +330,8 @@ const Library: React.FC = () => {
         </div>
       </div>
 
-      <div 
-        className="overflow-y-auto flex-grow touch-pan-y"
+      <div
+        className="flex-grow touch-pan-y overflow-y-auto"
         style={{ minHeight: 0 }} // Needed for flex child to be scrollable
       >
         <ul
@@ -365,6 +376,12 @@ const Book: React.FC<BookProps> = ({
   toggle,
 }) => {
   const remoteFiles = useRemoteFiles()
+  const transfer = useSnapshot(transfers)[book.id]
+  const t = useTranslation('home')
+  const active = transfer && !['complete', 'failed'].includes(transfer.phase)
+  const percent = transfer?.total
+    ? Math.min(100, (transfer.loaded / transfer.total) * 100)
+    : 0
 
   const cover = covers?.find((c) => c.id === book.id)?.cover
   const remoteFile = remoteFiles.data?.find((f) => f.name === book.name)
@@ -380,7 +397,9 @@ const Book: React.FC<BookProps> = ({
           if (select) {
             toggle(book.id)
           } else {
-            reader.addTab(book)
+            const local = await db?.files.get(book.id)
+            if (local || (await ensureDownloaded(book, true)))
+              reader.addTab(book)
           }
         }}
       >
@@ -389,6 +408,7 @@ const Book: React.FC<BookProps> = ({
             'absolute bottom-0 h-1 bg-blue-500',
             loading && 'progress-bit w-[5%]',
           )}
+          style={active ? { width: `${percent}%` } : undefined}
         />
         {book.percentage !== undefined && (
           <div className="typescale-body-large absolute right-0 bg-gray-500/60 px-2 text-gray-100">
@@ -427,6 +447,32 @@ const Book: React.FC<BookProps> = ({
         />
         {book.name}
       </div>
+      {active && (
+        <div className="mt-1 text-xs" role="status">
+          {t(transfer.phase)}
+          {['downloading', 'retrying'].includes(transfer.phase) && (
+            <>
+              {' '}
+              {percent.toFixed(0)}% · {(transfer.loaded / 1048576).toFixed(1)} /{' '}
+              {(transfer.total / 1048576).toFixed(1)} MB
+            </>
+          )}
+        </div>
+      )}
+      {transfer?.phase === 'failed' && (
+        <div className="mt-1 text-xs" role="alert">
+          <span title={transfer.error}>{t('download_failed')}</span>
+          <Button
+            variant="secondary"
+            title={transfer.error}
+            onClick={() => {
+              void ensureDownloaded(book, true)
+            }}
+          >
+            {t('retry_download')}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

@@ -3,9 +3,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 7117",
-    "build": "next build",
+    "build": "next build && next export",
     "analyze": "cross-env ANALYZE=true next build",
-    "start": "next start",
+    "start": "node ../../scripts/serve-static.mjs out 7117",
     "lint": "next lint"
   },
   "dependencies": {
@@ -21,7 +21,6 @@
     "gray-matter": "4.0.3",
     "next": "12.1.5",
     "next-seo": "5.4.0",
-    "next-translate": "1.6.0",
     "react": "18.0.0",
     "react-dom": "18.0.0",
     "react-icons": "4.3.1",

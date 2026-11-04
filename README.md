@@ -45,7 +45,7 @@ pnpm i
 
 ### 设置环境变量
 
-将所有 `.env.local.example` 文件复制并重命名为 `.env.local`，然后设置环境变量。
+阅读器不需要环境变量。若运行宣传网站，可将 `apps/website/.env.local.example` 复制为 `.env.local`，设置阅读器地址。
 
 ### 运行应用
 
@@ -55,7 +55,16 @@ pnpm dev
 
 ## 自托管
 
-自托管之前，你应该先[设置环境变量](#setup-the-environment-variables)。
+本分支支持纯静态部署，可直接托管到对象存储或 CDN。阅读器的书库保存在浏览器中，AI 和 WebDAV 使用浏览器直连，目标服务需要支持跨域访问。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+将 `apps/reader/out/` 中的全部内容上传到静态网站根目录即可。可选宣传网站的产物是 `apps/website/out/`，请独立部署。
+
+默认首页为 `index.html`，线上使用 HTTPS。完整的对象存储、缓存和 CORS 配置参见 [部署指南](DEPLOYMENT.md)。
 
 ### Docker
 
@@ -69,7 +78,7 @@ docker compose up -d
 
 ```sh
 docker build -t flow .
-docker run -p 3000:3000 --env-file apps/reader/.env.local flow
+docker run -p 3000:80 flow
 ```
 
 ## 贡献

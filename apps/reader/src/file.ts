@@ -8,7 +8,16 @@ import { unpack } from './sync'
 
 export async function fileToEpub(file: File) {
   const data = await file.arrayBuffer()
-  return ePub(data)
+  const epub = ePub()
+  try {
+    // Await open directly: the constructor only emits an event on parse errors,
+    // leaving loaded.metadata pending forever for an invalid/truncated EPUB.
+    await epub.open(data)
+    return epub
+  } catch (error) {
+    epub.destroy()
+    throw error
+  }
 }
 
 export async function handleFiles(files: Iterable<File>) {
@@ -42,37 +51,72 @@ export async function handleFiles(files: Iterable<File>) {
 
 export async function addBook(file: File) {
   const epub = await fileToEpub(file)
-  const metadata = await epub.loaded.metadata
-
-  const book: BookRecord = {
-    id: uuidv4(),
-    name: file.name || `${metadata.title}.epub`,
-    size: file.size,
-    metadata,
-    createdAt: Date.now(),
-    definitions: [],
-    annotations: [],
+  try {
+    await epub.opened
+    const metadata = await epub.loaded.metadata
+    const book: BookRecord = {
+      id: uuidv4(),
+      name: file.name || `${metadata.title}.epub`,
+      size: file.size,
+      metadata,
+      createdAt: Date.now(),
+      definitions: [],
+      annotations: [],
+    }
+    const cover = await getCover(epub)
+    const database = db
+    if (!database) throw new Error('Local database is unavailable')
+    await database.transaction(
+      'rw',
+      database.books,
+      database.files,
+      database.covers,
+      async () => {
+        await database.books.add(book)
+        await database.files.put({ id: book.id, file })
+        await database.covers.put({ id: book.id, cover })
+      },
+    )
+    return book
+  } finally {
+    epub.destroy()
   }
-  db?.books.add(book)
-  addFile(book.id, file, epub)
-  return book
 }
 
 export async function addFile(id: string, file: File, epub?: Book) {
-  db?.files.add({ id, file })
-
-  if (!epub) {
-    epub = await fileToEpub(file)
+  const owned = !epub
+  const parsed = epub ?? (await fileToEpub(file))
+  try {
+    await parsed.opened
+    const cover = await getCover(parsed)
+    const database = db
+    if (!database) throw new Error('Local database is unavailable')
+    await database.transaction(
+      'rw',
+      database.files,
+      database.covers,
+      async () => {
+        await database.files.put({ id, file })
+        await database.covers.put({ id, cover })
+      },
+    )
+  } finally {
+    if (owned) parsed.destroy()
   }
+}
 
+async function getCover(epub: Book) {
   const url = await epub.coverUrl()
-  const cover = url && (await toDataUrl(url))
-  db?.covers.add({ id, cover })
+  return url ? toDataUrl(url) : null
 }
 
 export function readBlob(fn: (reader: FileReader) => void) {
-  return new Promise<string>((resolve) => {
+  return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
+    reader.addEventListener('error', () => reject(reader.error))
+    reader.addEventListener('abort', () =>
+      reject(new Error('File reading cancelled')),
+    )
     reader.addEventListener('load', () => {
       resolve(reader.result as string)
     })

@@ -1,8 +1,8 @@
-import useTranslation from 'next-translate/useTranslation'
 
 import { range } from '@flow/internal'
 
 import { OpenApp, QA, Seo } from '../components'
+import useTranslation from '../useTranslation'
 
 export default function Home() {
   const { t } = useTranslation()

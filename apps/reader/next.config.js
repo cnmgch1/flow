@@ -1,11 +1,71 @@
+const fs = require('fs')
 const path = require('path')
+const crypto = require('crypto')
+
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH || ''
+if (basePath && !/^\/(?:[a-z0-9-]+\/)*[a-z0-9-]+$/.test(basePath)) {
+  throw new Error(
+    'NEXT_PUBLIC_BASE_PATH must be an absolute path without a trailing slash',
+  )
+}
 
 const withBundleAnalyzer = require('@next/bundle-analyzer')({
   enabled: process.env.ANALYZE === 'true',
 })
-const { withSentryConfig } = require('@sentry/nextjs')
+
+function publicEntries(directory, relative = '') {
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(directory, entry.name)
+    const name = relative + entry.name
+    if (entry.isDirectory()) return publicEntries(file, name + '/')
+    if (/^(?:sw\.js|workbox-|worker-|fallback-)/.test(name)) return []
+    return [
+      {
+        url: `${basePath}/${name}`,
+        revision: crypto
+          .createHash('md5')
+          .update(fs.readFileSync(file))
+          .digest('hex'),
+      },
+    ]
+  })
+}
+
 const withPWA = require('next-pwa')({
   dest: 'public',
+  disable: process.env.NODE_ENV === 'development',
+  dynamicStartUrl: false,
+  // R2 serves exact object keys. Avoid next-pwa's directory start URL.
+  cacheStartUrl: false,
+  additionalManifestEntries: [
+    {
+      url: `${basePath}/index.html`,
+      revision: crypto.randomBytes(16).toString('hex'),
+    },
+    ...publicEntries(path.join(__dirname, 'public')),
+  ],
+  // Never cache AI requests, WebDAV responses, or credentials.
+  runtimeCaching: [
+    {
+      urlPattern: ({ url, request, sameOrigin }) =>
+        sameOrigin &&
+        url.href.startsWith(self.registration.scope) &&
+        request.mode === 'navigate',
+      handler: 'NetworkFirst',
+      options: { cacheName: 'flow-pages', networkTimeoutSeconds: 3 },
+    },
+    {
+      urlPattern: ({ url, sameOrigin }) =>
+        sameOrigin &&
+        url.href.startsWith(self.registration.scope) &&
+        /\/(?:_next\/static\/|icons\/|fonts\/)/.test(url.pathname),
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'flow-assets',
+        expiration: { maxEntries: 200, maxAgeSeconds: 365 * 24 * 60 * 60 },
+      },
+    },
+  ],
 })
 const withTM = require('next-transpile-modules')([
   '@flow/internal',
@@ -13,68 +73,13 @@ const withTM = require('next-transpile-modules')([
   '@material/material-color-utilities',
 ])
 
-const IS_DEV = process.env.NODE_ENV === 'development'
-const IS_DOCKER = process.env.DOCKER
-
-/**
- * @type {import('@sentry/nextjs').SentryWebpackPluginOptions}
- **/
-const sentryWebpackPluginOptions = {
-  // Additional config options for the Sentry Webpack plugin. Keep in mind that
-  // the following options are set automatically, and overriding them is not
-  // recommended:
-  //   release, url, org, project, authToken, configFile, stripPrefix,
-  //   urlPrefix, include, ignore
-
-  silent: true, // Suppresses all logs
-  // For all available options, see:
-  // https://github.com/getsentry/sentry-webpack-plugin#options.
-}
-
-/**
- * @type {import('next').NextConfig}
- **/
+/** @type {import('next').NextConfig} */
 const config = {
+  basePath,
+  env: { NEXT_PUBLIC_BASE_PATH: basePath },
   pageExtensions: ['ts', 'tsx'],
-  webpack(config) {
-    return config
-  },
-  i18n: {
-    locales: ['en-US', 'zh-CN', 'ja-JP'],
-    defaultLocale: 'en-US',
-  },
-  ...(IS_DOCKER && {
-    output: 'standalone',
-    experimental: {
-      outputFileTracingRoot: path.join(__dirname, '../../'),
-    },
-  }),
+  trailingSlash: true,
+  images: { unoptimized: true },
 }
 
-const base = withPWA(withTM(withBundleAnalyzer(config)))
-
-const dev = base
-const docker = {
-  ...base,
-  output: 'standalone',
-  experimental: {
-    outputFileTracingRoot: path.join(__dirname, '../../'),
-  },
-}
-const prod = withSentryConfig(
-  base,
-  // Make sure adding Sentry options is the last code to run before exporting, to
-  // ensure that your source maps include changes from all other Webpack plugins
-  sentryWebpackPluginOptions,
-)
-
-// Always use standalone output for production builds
-const prodStandalone = {
-  ...prod,
-  output: 'standalone',
-  experimental: {
-    outputFileTracingRoot: path.join(__dirname, '../../'),
-  },
-}
-
-module.exports = IS_DEV ? dev : IS_DOCKER ? docker : prodStandalone
+module.exports = withPWA(withTM(withBundleAnalyzer(config)))

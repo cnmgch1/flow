@@ -7,6 +7,8 @@ import type { AppProps } from 'next/app'
 import { useRouter } from 'next/router'
 import { RecoilRoot } from 'recoil'
 
+import { LocaleProvider } from '@flow/internal'
+
 import { Layout, Theme } from '../components'
 
 export default function MyApp({ Component, pageProps }: AppProps) {
@@ -16,14 +18,16 @@ export default function MyApp({ Component, pageProps }: AppProps) {
 
   return (
     <ErrorBoundary fallback={<Fallback />}>
-      <LiteralProvider>
-        <RecoilRoot>
-          <Theme />
-          <Layout>
-            <Component {...pageProps} />
-          </Layout>
-        </RecoilRoot>
-      </LiteralProvider>
+      <LocaleProvider>
+        <LiteralProvider>
+          <RecoilRoot>
+            <Theme />
+            <Layout>
+              <Component {...pageProps} />
+            </Layout>
+          </RecoilRoot>
+        </LiteralProvider>
+      </LocaleProvider>
     </ErrorBoundary>
   )
 }

@@ -1,5 +1,6 @@
 import { NextSeo, NextSeoProps } from 'next-seo'
-import useTranslation from 'next-translate/useTranslation'
+
+import useTranslation from '../useTranslation'
 
 export interface SeoProps extends Omit<NextSeoProps, 'title'> {
   scope?: string

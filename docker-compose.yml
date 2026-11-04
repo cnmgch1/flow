@@ -1,13 +1,6 @@
-version: '3.8'
-
 services:
   reader:
-    container_name: reader
-    build:
-      context: .
-      dockerfile: ./Dockerfile
-    restart: always
+    build: .
+    restart: unless-stopped
     ports:
-      - 3000:3000
-    env_file:
-      - ./apps/reader/.env.local
+      - '3000:80'

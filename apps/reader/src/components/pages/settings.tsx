@@ -1,15 +1,14 @@
 import Dexie from 'dexie'
-import { useRouter } from 'next/router'
-import { destroyCookie } from 'nookies'
 import { useState } from 'react'
 
-import {
-  ColorScheme,
-  useColorScheme,
-  useTranslation,
-} from '@flow/reader/hooks'
+import { useLocale } from '@flow/internal'
+import { ColorScheme, useColorScheme, useTranslation } from '@flow/reader/hooks'
 import { useSettings } from '@flow/reader/state'
-import { WEBDAV_CONFIG_KEY, WebDAVConfig, getWebDAVConfig } from '@flow/reader/sync'
+import {
+  connectWebDAV,
+  disconnectWebDAV,
+  getWebDAVConfig,
+} from '@flow/reader/webdav'
 
 import { Button } from '../Button'
 import { Checkbox, Select } from '../Form'
@@ -17,7 +16,7 @@ import { Page } from '../Page'
 
 export const Settings: React.FC = () => {
   const { scheme, setScheme } = useColorScheme()
-  const { asPath, push, locale } = useRouter()
+  const { locale, setLocale } = useLocale()
   const [settings, setSettings] = useSettings()
   const t = useTranslation('settings')
 
@@ -28,7 +27,7 @@ export const Settings: React.FC = () => {
           <Select
             value={locale}
             onChange={(e) => {
-              push(asPath, undefined, { locale: e.target.value })
+              setLocale(e.target.value)
             }}
           >
             <option value="en-US">English</option>
@@ -97,24 +96,10 @@ const Synchronization: React.FC = () => {
     setError('')
     setLoading(true)
     try {
-      const res = await fetch('/api/webdav/connect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          url,
-          directory,
-          username,
-          password,
-        } as WebDAVConfig),
-      })
-      if (res.ok) {
-        window.location.reload()
-      } else {
-        const data = await res.json()
-        setError(data.error || t('connect_failed'))
-      }
-    } catch {
-      setError(t('connect_failed'))
+      await connectWebDAV({ url: url.trim(), directory, username, password })
+      window.location.reload()
+    } catch (error) {
+      setError(error instanceof Error ? error.message : t('connect_failed'))
     } finally {
       setLoading(false)
     }
@@ -122,6 +107,9 @@ const Synchronization: React.FC = () => {
 
   return (
     <Item title={t('title')}>
+      <p className="typescale-body-small text-on-surface-variant mb-2">
+        {t('direct_connection')}
+      </p>
       {config ? (
         <div>
           <p className="typescale-body-medium text-on-surface-variant break-all">
@@ -135,7 +123,7 @@ const Synchronization: React.FC = () => {
             variant="secondary"
             className="mt-2"
             onClick={() => {
-              destroyCookie(null, WEBDAV_CONFIG_KEY, { path: '/' })
+              disconnectWebDAV()
               window.location.reload()
             }}
           >

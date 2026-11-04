@@ -1,4 +1,11 @@
 export default {
+  'home.queued': 'ダウンロード待機中',
+  'home.downloading': 'ダウンロード中',
+  'home.retrying': '再試行中',
+  'home.processing': '電子書籍を処理中',
+  'home.download_failed': 'ダウンロード失敗（進捗は保存済み）',
+  'home.retry_download': '再試行',
+
   'home.title': 'ホーム',
   'home.share': '共有',
   'home.download': 'ダウンロード',
@@ -50,6 +57,8 @@ export default {
   'settings.color_scheme.light': 'ライト',
   'settings.color_scheme.dark': 'ダーク',
   'settings.synchronization.title': '同期 (WebDAV)',
+  'settings.synchronization.direct_connection':
+    'ブラウザーから直接接続します。WebDAV サーバーで本サイトの CORS を許可してください。認証情報はこのブラウザーに保存されます。',
   'settings.synchronization.url': 'サーバーURL',
   'settings.synchronization.directory': 'ディレクトリ',
   'settings.synchronization.username': 'ユーザー名',

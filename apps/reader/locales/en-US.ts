@@ -1,4 +1,11 @@
 export default {
+  'home.queued': 'Waiting to download',
+  'home.downloading': 'Downloading',
+  'home.retrying': 'Retrying',
+  'home.processing': 'Processing EPUB',
+  'home.download_failed': 'Download failed; saved parts will resume.',
+  'home.retry_download': 'Retry download',
+
   'home.title': 'Home',
   'home.share': 'Share',
   'home.download': 'Download',
@@ -50,6 +57,8 @@ export default {
   'settings.color_scheme.light': 'Light',
   'settings.color_scheme.dark': 'Dark',
   'settings.synchronization.title': 'Synchronization (WebDAV)',
+  'settings.synchronization.direct_connection':
+    'Connects directly from your browser. The WebDAV server must allow CORS for this site. Credentials are saved in this browser.',
   'settings.synchronization.url': 'Server URL',
   'settings.synchronization.directory': 'Directory',
   'settings.synchronization.username': 'Username',
@@ -67,6 +76,8 @@ export default {
   'ai.clear_history': 'Clear History',
   'ai.settings': 'API Settings',
   'ai.settings_title': 'AI Model API Settings',
+  'ai.direct_connection':
+    'Connects directly to the API. Use your own key and an API that allows CORS for this site. Your key is saved in this browser.',
 
   'menu.copy': 'Copy',
   'menu.search_in_book': 'Search in book',

@@ -1,32 +1,18 @@
 import { saveAs } from 'file-saver'
 import JSZip from 'jszip'
-import { parseCookies } from 'nookies'
 
 import { BookRecord, db } from './db'
-
-export const WEBDAV_CONFIG_KEY = 'webdav-config'
-
-export interface WebDAVConfig {
-  url: string
-  directory: string
-  username: string
-  password: string
-}
-
-export function getWebDAVConfig(): WebDAVConfig | null {
-  const cookies = parseCookies()
-  const raw = cookies[WEBDAV_CONFIG_KEY]
-  if (!raw) return null
-  try {
-    return JSON.parse(atob(raw)) as WebDAVConfig
-  } catch {
-    return null
-  }
-}
-
-interface RemoteFile {
-  name: string
-}
+import { downloadResumable, DownloadProgress } from './download'
+import { downloadCache } from './download-cache'
+import {
+  buildWebDAVUrl,
+  getWebDAVConfig,
+  webdavRequest,
+  readWebDAVFile,
+  writeWebDAVFile,
+  deleteWebDAVFiles,
+  listWebDAVFiles,
+} from './webdav'
 
 interface SerializedBooks {
   version: number
@@ -59,59 +45,53 @@ function deserializeData(text: string) {
 }
 
 export async function uploadData(books: BookRecord[]) {
-  return fetch(`/api/webdav/upload?path=/${DATA_FILENAME}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: serializeData(books),
-  })
+  if (!getWebDAVConfig()) return
+  return writeWebDAVFile(`/${DATA_FILENAME}`, serializeData(books))
 }
 
 export async function uploadFile(name: string, file: File | Blob) {
-  return fetch(
-    `/api/webdav/upload?path=/files/${encodeURIComponent(name)}`,
-    {
-      method: 'PUT',
-      body: file,
-    },
-  )
+  return writeWebDAVFile(`/files/${name}`, file)
 }
 
-export async function downloadFile(name: string): Promise<Blob> {
-  const res = await fetch(
-    `/api/webdav/download?path=/files/${encodeURIComponent(name)}`,
-  )
-  if (!res.ok) throw new Error('Download failed')
-  return res.blob()
+export function downloadSource(name: string, config = getWebDAVConfig()) {
+  if (!config) throw new Error('WebDAV is not connected')
+  return JSON.stringify([
+    config.username,
+    buildWebDAVUrl(config, `/files/${name}`),
+  ])
+}
+
+export async function downloadFile(
+  name: string,
+  onProgress?: (progress: DownloadProgress) => void,
+  config = getWebDAVConfig(),
+): Promise<Blob> {
+  return downloadResumable({
+    source: downloadSource(name, config),
+    request: (init) => webdavRequest(`/files/${name}`, init, config),
+    cache: downloadCache,
+    onProgress,
+  })
+}
+
+export function finishDownload(name: string, config = getWebDAVConfig()) {
+  return downloadCache.clear(downloadSource(name, config))
 }
 
 export async function deleteFiles(names: string[]) {
-  return fetch('/api/webdav/delete', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      paths: names.map((n) => `/files/${n}`),
-    }),
-  })
+  return deleteWebDAVFiles(names.map((name) => `/files/${name}`))
 }
 
 export const webdavFilesFetcher = (path: string) => {
   if (!getWebDAVConfig()) return Promise.reject()
-  return fetch(`/api/webdav/list?path=${encodeURIComponent(path)}`).then(
-    (res) => {
-      if (!res.ok) return Promise.reject()
-      return res.json() as Promise<RemoteFile[]>
-    },
-  )
+  return listWebDAVFiles(path)
 }
 
 export const webdavBooksFetcher = (path: string) => {
   if (!getWebDAVConfig()) return Promise.reject()
-  return fetch(
-    `/api/webdav/download?path=${encodeURIComponent(path)}`,
-  ).then((res) => {
-    if (!res.ok) return Promise.reject()
-    return res.text().then((d) => deserializeData(d))
-  })
+  return readWebDAVFile(path)
+    .then((res) => res.text())
+    .then(deserializeData)
 }
 
 export async function pack() {

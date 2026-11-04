@@ -4,6 +4,8 @@ import { LiteralProvider } from '@literal-ui/core'
 import { MDXProvider } from '@mdx-js/react'
 import type { AppProps } from 'next/app'
 
+import { LocaleProvider } from '@flow/internal'
+
 import { H1, H2, Layout } from '../components'
 
 const components = {
@@ -13,12 +15,14 @@ const components = {
 
 export default function MyApp({ Component, pageProps }: AppProps) {
   return (
-    <LiteralProvider>
-      <MDXProvider components={components}>
-        <Layout>
-          <Component {...pageProps} />
-        </Layout>
-      </MDXProvider>
-    </LiteralProvider>
+    <LocaleProvider>
+      <LiteralProvider>
+        <MDXProvider components={components}>
+          <Layout>
+            <Component {...pageProps} />
+          </Layout>
+        </MDXProvider>
+      </LiteralProvider>
+    </LocaleProvider>
   )
 }

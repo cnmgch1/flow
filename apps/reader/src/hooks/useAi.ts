@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { atom, useRecoilState } from 'recoil'
 
+import { streamAi } from '../ai'
 import { localStorageEffect } from '../state'
 
 export interface AiSettings {
@@ -99,12 +100,9 @@ export function useAi() {
         const activeSystemPrompt =
           settings.systemPrompt || defaultAiSettings.systemPrompt!
 
-        const response = await fetch('/api/ai', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
+        let fullText = ''
+        await streamAi(
+          {
             baseUrl: settings.baseUrl,
             apiKey: settings.apiKey,
             model: settings.model,
@@ -113,60 +111,24 @@ export function useAi() {
               {
                 role: 'user',
                 content: selectedText
-                  ? `请解释以下电子书选中文本：\n\n"${selectedText}"${prompt ? `\n\n问题或说明：${prompt}` : ''}`
+                  ? `请解释以下电子书选中文本：\n\n"${selectedText}"${
+                      prompt ? `\n\n问题或说明：${prompt}` : ''
+                    }`
                   : prompt,
               },
             ],
-            stream: true,
-          }),
-        })
-
-        if (!response.ok) {
-          const errorText = await response.text()
-          throw new Error(`API Error ${response.status}: ${errorText}`)
-        }
-
-        const reader = response.body?.getReader()
-        const decoder = new TextDecoder()
-        let fullText = ''
-
-        if (reader) {
-          let done = false
-          let buffer = ''
-          while (!done) {
-            const { value, done: doneReading } = await reader.read()
-            done = doneReading
-            if (value) {
-              buffer += decoder.decode(value, { stream: true })
-              const lines = buffer.split('\n')
-              buffer = lines.pop() ?? ''
-
-              for (const line of lines) {
-                const trimmed = line.trim()
-                if (trimmed.startsWith('data: ')) {
-                  const dataStr = trimmed.slice(6)
-                  if (dataStr === '[DONE]') break
-                  try {
-                    const parsed = JSON.parse(dataStr)
-                    const delta = parsed.choices?.[0]?.delta?.content ?? ''
-                    if (delta) {
-                      fullText += delta
-                      setHistory((prev) =>
-                        prev.map((msg) =>
-                          msg.id === assistantMessageId
-                            ? { ...msg, content: fullText }
-                            : msg,
-                        ),
-                      )
-                    }
-                  } catch {
-                    // Ignore malformed JSON chunks
-                  }
-                }
-              }
-            }
-          }
-        }
+          },
+          (delta) => {
+            fullText += delta
+            setHistory((prev) =>
+              prev.map((msg) =>
+                msg.id === assistantMessageId
+                  ? { ...msg, content: fullText }
+                  : msg,
+              ),
+            )
+          },
+        )
       } catch (err: any) {
         console.error('AI Explanation Error:', err)
         setHistory((prev) =>
@@ -174,7 +136,10 @@ export function useAi() {
             msg.id === assistantMessageId
               ? {
                   ...msg,
-                  content: `⚠️ 请求失败: ${err?.message || '无法连接到 AI 服务，请检查网络或 API 配置。'}`,
+                  content: `⚠️ 请求失败: ${
+                    err?.message ||
+                    '无法连接到 AI 服务，请检查网络或 API 配置。'
+                  }`,
                 }
               : msg,
           ),

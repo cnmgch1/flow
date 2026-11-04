@@ -28,7 +28,9 @@ export function useSync(tab: BookTab) {
               ...changes,
             }
 
-            uploadData(remoteBooks)
+            uploadData(remoteBooks).catch((error) => {
+              console.warn('WebDAV progress sync failed', error)
+            })
 
             return [...remoteBooks]
           }

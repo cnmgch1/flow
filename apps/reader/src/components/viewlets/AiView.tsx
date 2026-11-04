@@ -105,6 +105,7 @@ export const AiView: React.FC<PaneViewProps> = (props) => {
                 <span>恢复默认提示词</span>
               </button>
             </div>
+            <p className="text-outline">{t('direct_connection')}</p>
             <div>
               <label className="block text-outline mb-0.5">API URL</label>
               <TextField
@@ -112,7 +113,7 @@ export const AiView: React.FC<PaneViewProps> = (props) => {
                 name="baseUrl"
                 value={baseUrl}
                 hideLabel
-                placeholder="https://www.wintoken.dev/v1"
+                placeholder="https://api.openai.com/v1"
                 onChange={(e) => setBaseUrl(e.target.value)}
               />
             </div>

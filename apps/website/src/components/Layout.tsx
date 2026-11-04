@@ -1,11 +1,11 @@
 import { Link } from '@literal-ui/next'
 import clsx from 'clsx'
-import useTranslation from 'next-translate/useTranslation'
-import { useRouter } from 'next/router'
 import { ComponentProps } from 'react'
 import { RiGithubFill } from 'react-icons/ri'
 
-import { localeMap } from '../../i18n'
+import { localeNames, useLocale } from '@flow/internal'
+
+import useTranslation from '../useTranslation'
 
 export const Layout: React.FC = ({ children }) => {
   return (
@@ -24,7 +24,7 @@ export const OpenApp: React.FC<ComponentProps<'a'>> = ({
   const { t } = useTranslation()
   return (
     <Link
-      href={process.env.NEXT_PUBLIC_APP_URL!}
+      href={process.env.NEXT_PUBLIC_APP_URL || 'https://app.flowoss.com'}
       className={clsx(
         'typescale-title-medium select-none bg-black px-4 py-3 text-center text-white',
         className,
@@ -68,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({ className }) => {
 }
 
 const Header: React.FC = () => {
-  const { asPath, locale, push } = useRouter()
+  const { locale, setLocale } = useLocale()
 
   return (
     <header className="typescale-body-large text-on-surface sticky top-0 border-b bg-white py-3">
@@ -87,10 +87,10 @@ const Header: React.FC = () => {
             className="bg-transparent outline-none"
             value={locale}
             onChange={(e) => {
-              push(asPath, asPath, { locale: e.target.value })
+              setLocale(e.target.value)
             }}
           >
-            {Object.entries(localeMap).map(([k, v]) => (
+            {Object.entries(localeNames).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>

@@ -1,4 +1,11 @@
 export default {
+  'home.queued': '等待下载',
+  'home.downloading': '下载中',
+  'home.retrying': '正在重试',
+  'home.processing': '正在处理电子书',
+  'home.download_failed': '下载失败，已保存进度',
+  'home.retry_download': '重试下载',
+
   'home.title': '主页',
   'home.share': '分享',
   'home.download': '下载',
@@ -50,6 +57,8 @@ export default {
   'settings.color_scheme.light': '浅色',
   'settings.color_scheme.dark': '深色',
   'settings.synchronization.title': '同步 (WebDAV)',
+  'settings.synchronization.direct_connection':
+    '浏览器直接连接 WebDAV，服务端须允许本站跨域访问（CORS）。凭据保存在当前浏览器中。',
   'settings.synchronization.url': '服务器地址',
   'settings.synchronization.directory': '目录',
   'settings.synchronization.username': '账号',
@@ -67,6 +76,8 @@ export default {
   'ai.clear_history': '清空对话',
   'ai.settings': 'API 设置',
   'ai.settings_title': 'AI 大模型 API 配置',
+  'ai.direct_connection':
+    '浏览器直接连接 API，请使用自己的 Key，并确保接口允许本站跨域访问（CORS）。Key 保存在当前浏览器中。',
 
   'menu.copy': '复制',
   'menu.search_in_book': '书内搜索',

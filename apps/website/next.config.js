@@ -1,8 +1,6 @@
-const path = require('path')
 const withBundleAnalyzer = require('@next/bundle-analyzer')({
   enabled: process.env.ANALYZE === 'true',
 })
-const nextTranslate = require('next-translate')
 const withTM = require('next-transpile-modules')(['@flow/internal'])
 
 /**
@@ -33,13 +31,8 @@ const opts = {
  **/
 const config = {
   pageExtensions: ['ts', 'tsx', 'mdx'],
-  output: 'standalone',
-  experimental: {
-    outputFileTracingRoot: path.join(__dirname, '../..'),
-  },
-  pwa: {
-    dest: 'public',
-  },
+  trailingSlash: true,
+  images: { unoptimized: true },
   webpack: (config, options) => {
     config.module.rules.push({
       test: /.mdx?$/, // load both .md and .mdx files
@@ -62,4 +55,4 @@ const config = {
   },
 }
 
-module.exports = nextTranslate(withTM(withBundleAnalyzer(config)))
+module.exports = withTM(withBundleAnalyzer(config))
